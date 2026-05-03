@@ -6,7 +6,7 @@ Generate 1080x1920 TikTok-style image slides from background images and a `capti
 
 - Python 3
 - Pillow
-- A local `Poppins-Bold.ttf` font file in the project root
+- macOS, for the SF Compact Rounded and Apple Color Emoji system fonts
 - Background images in an `images/` folder
 - Caption data in a `captions.csv` file
 
@@ -23,7 +23,6 @@ Create this structure locally:
 ```text
 tiktok-generator/
   main.py
-  Poppins-Bold.ttf
   captions.csv
   images/
     image-1.jpg
@@ -50,14 +49,14 @@ captions.csv
 Required columns:
 
 ```csv
-Day,Tactic,Slide1,Slide2,Slide3,Slide4,Slide5
+Day,Tactic,Slide1,Slide2,Slide3,Slide4,Slide5,Title,Keywords
 ```
 
 Example:
 
 ```csv
-Day,Tactic,Slide1,Slide2,Slide3,Slide4,Slide5
-Day 1,Snap & Solve,"This question failed 70% of students. Can you solve it?","Read carefully. Most people rush this one.","If you said [X]... you fell for the trap.","The answer is [Y]. Here's why →","AcademyNote solves this in seconds. Snap any question, get the answer instantly. Link in bio."
+Day,Tactic,Slide1,Slide2,Slide3,Slide4,Slide5,Title,Keywords
+Day 1,Snap & Solve,"This question failed 70% of students. Can you solve it?","Read carefully. Most people rush this one.","If you said [X]... you fell for the trap.","The answer is [Y]. Here's why →","AcademyNote solves this in seconds. Snap any question, get the answer instantly. Link in bio.","The exam trick your teacher never taught you 👀","#studytok #examtips #learnontiktok #studentlife"
 ```
 
 Column behavior:
@@ -65,6 +64,8 @@ Column behavior:
 - `Day`: used as the output folder name.
 - `Tactic`: shown only on `slide_1.jpg` at the top with a black rounded background.
 - `Slide1` to `Slide5`: captions for each generated slide.
+- `Title`: saved to `output/<Day>/caption.txt`.
+- `Keywords`: saved below the title in `output/<Day>/caption.txt`.
 - Empty slide cells are skipped.
 
 ## Running
@@ -80,9 +81,10 @@ The script will:
 - Read rows from `captions.csv`.
 - Pick background images from `images/`.
 - Resize/crop each image to 1080x1920.
-- Add centered captions using `Poppins-Bold.ttf`.
+- Add centered captions using the bold SF Compact Rounded system font.
 - Use Apple Color Emoji for emoji characters on macOS when available.
 - Save generated images into `output/<Day>/slide_1.jpg`, `slide_2.jpg`, etc.
+- Save post text into `output/<Day>/caption.txt`.
 
 ## Customizing
 

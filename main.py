@@ -10,7 +10,7 @@ CSV_FILE = "captions.csv"
 WIDTH = 1080
 HEIGHT = 1920
 
-FONT_SIZE = 50
+FONT_SIZE = 58
 MIN_FONT_SIZE = 38
 TEXT_MAX_WIDTH = int(WIDTH * 0.86)
 TEXT_VERTICAL_OFFSET = 0
@@ -24,8 +24,9 @@ CAPTION_BACKGROUND_PADDING_X = 28
 CAPTION_BACKGROUND_PADDING_Y = 16
 CAPTION_BACKGROUND_RADIUS = 18
 FONT_CANDIDATES = [
-    "Poppins-Bold.ttf",
+    "/System/Library/Fonts/SFCompactRounded.ttf",
 ]
+FONT_VARIATION = "Bold"
 EMOJI_FONT_PATH = "/System/Library/Fonts/Apple Color Emoji.ttc"
 EMOJI_FONT_SIZES = [32, 40, 48, 52, 64, 96, 160]
 EMOJI_CONTINUATION_CHARS = {"\ufe0f", "\u200d"}
@@ -52,6 +53,8 @@ with open(CSV_FILE, newline='', encoding='utf-8') as csvfile:
     for row in reader:
         day = row.get("Day", "").strip()
         tactic = row.get("Tactic", "").strip()
+        title = row.get("Title", "").strip()
+        keywords = row.get("Keywords", "").strip()
         if not day:
             raise ValueError("Each CSV row must include a Day value.")
 
@@ -59,7 +62,13 @@ with open(CSV_FILE, newline='', encoding='utf-8') as csvfile:
         if not any(slides):
             raise ValueError(f"Row for '{day}' has no slide text.")
 
-        rows.append({"day": day, "tactic": tactic, "slides": slides})
+        rows.append({
+            "day": day,
+            "tactic": tactic,
+            "slides": slides,
+            "title": title,
+            "keywords": keywords,
+        })
 
 if not rows:
     raise ValueError("No rows found in CSV.")
@@ -77,20 +86,38 @@ def sanitize_folder_name(name):
     return "".join(ch if ch.isalnum() or ch in " -_." else "_" for ch in name).strip()
 
 
+def write_caption_file(day_folder, row):
+    caption_lines = []
+    if row["title"]:
+        caption_lines.append(row["title"])
+    if row["keywords"]:
+        caption_lines.extend(["", row["keywords"]])
+
+    if not caption_lines:
+        return
+
+    caption_path = os.path.join(day_folder, "caption.txt")
+    with open(caption_path, "w", encoding="utf-8") as caption_file:
+        caption_file.write("\n".join(caption_lines).strip() + "\n")
+
+    print(f"Saved: {caption_path}")
+
+
 def load_font(size):
     if size in font_cache:
         return font_cache[size]
 
     for font_path in FONT_CANDIDATES:
         try:
-            font_cache[size] = ImageFont.truetype(font_path, size)
+            font = ImageFont.truetype(font_path, size)
+            font.set_variation_by_name(FONT_VARIATION)
+            font_cache[size] = font
             return font_cache[size]
         except OSError:
             continue
 
     raise RuntimeError(
-        "Could not load a TrueType font. Add a bold .ttf font to this folder "
-        "or update FONT_CANDIDATES in main.py."
+        "Could not load SF Compact Rounded. Update FONT_CANDIDATES in main.py."
     )
 
 
@@ -110,39 +137,53 @@ def is_emoji_char(char):
     )
 
 
+def get_char_kind(char, current_kind):
+    if char in EMOJI_CONTINUATION_CHARS:
+        return current_kind
+    if is_emoji_char(char):
+        return "emoji"
+
+    return "text"
+
+
+def get_run_font(kind, font):
+    if kind == "emoji":
+        return load_emoji_font(font.size)
+
+    return font
+
+
 def split_text_runs(text, font):
     runs = []
     current_text = ""
-    current_is_emoji = False
+    current_kind = "text"
 
     for char in text:
-        char_is_emoji = is_emoji_char(char)
-        if char in EMOJI_CONTINUATION_CHARS:
-            char_is_emoji = current_is_emoji
+        char_kind = get_char_kind(char, current_kind)
 
-        if current_text and char_is_emoji != current_is_emoji:
+        if current_text and char_kind != current_kind:
             runs.append({
                 "text": current_text,
-                "font": load_emoji_font(font.size) if current_is_emoji else font,
-                "is_emoji": current_is_emoji,
+                "font": get_run_font(current_kind, font),
+                "kind": current_kind,
             })
             current_text = ""
 
         current_text += char
-        current_is_emoji = char_is_emoji
+        current_kind = char_kind
 
     if current_text:
         runs.append({
             "text": current_text,
-            "font": load_emoji_font(font.size) if current_is_emoji else font,
-            "is_emoji": current_is_emoji,
+            "font": get_run_font(current_kind, font),
+            "kind": current_kind,
         })
 
     return runs
 
 
-def text_bbox(draw, text, font, is_emoji=False):
-    if is_emoji:
+def text_bbox(draw, text, font, kind="text"):
+    if kind == "emoji":
         return draw.textbbox((0, 0), text, font=font, embedded_color=True)
 
     return draw.textbbox((0, 0), text, font=font, stroke_width=STROKE_WIDTH)
@@ -155,7 +196,7 @@ def get_line_metric(draw, line, font):
     bottom = 0
 
     for run in split_text_runs(line, font):
-        bbox = text_bbox(draw, run["text"], run["font"], run["is_emoji"])
+        bbox = text_bbox(draw, run["text"], run["font"], run["kind"])
         width = bbox[2] - bbox[0]
         total_width += width
 
@@ -251,7 +292,7 @@ def draw_caption_block(draw, text, y, with_background=False):
             run_y = y + (item["height"] - run["height"]) / 2 - bbox[1]
             draw_x = cursor_x - bbox[0]
 
-            if run["is_emoji"]:
+            if run["kind"] == "emoji":
                 draw.text(
                     (draw_x, run_y),
                     run["text"],
@@ -303,6 +344,7 @@ for row_index, row in enumerate(rows):
     day_folder_name = sanitize_folder_name(row["day"])
     day_folder = os.path.join(OUTPUT_FOLDER, day_folder_name)
     os.makedirs(day_folder, exist_ok=True)
+    write_caption_file(day_folder, row)
 
     for slide_index, text in enumerate(row["slides"]):
         if not text:
